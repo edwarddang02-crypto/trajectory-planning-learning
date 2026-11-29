@@ -138,5 +138,90 @@ $$
 **4.多轴同步问题**
 - 当多轴采用同一种$s(t)$，可认为配置空间中满足线性关系，由最慢轴决定共同时间。
 ### 2.平台学习部分
-- 基于笔记本电脑搭建了windows&ubuntu双系统，并在linux中部署了ROS2-Jazzy与MoveIt。
-- 引入了panda模型。
+**0. 环境搭建**
+
+基于笔记本电脑搭建了windows&ubuntu双系统环境，并在ubuntu24.04中安装了ROS2-Jazzy与MoveIt2。
+
+**1.ROS2基本概念**
+- ROS2 graph:由元素与通信关系构成的网络。
+- **nodes（节点）**:参与通信网络、承担特定功能的软件单元。
+  -
+  - 节点功能：
+```text
+publisher:发布数据
+subscriber:接收数据
+service server:提供服务
+service client:请求服务
+Action server:执行长时间任务
+Action client:请求长时间任务
+Parameter:提供可配置参数
+```
+  - 节点的分布式发现机制：节点由底层中间件发现符合通信条件的其他节点与通信端点。
+- **topic（话题）**:基础通信机制，可以视为通信通道，解决不同节点间持续交换数据问题。
+  -
+  - 发布订阅模式：不局限于两个节点通信。采用publish/subscribe,可一对一、一对多、多对多。
+  - 匿名性：只要通信接口与数据语义一致且兼容，节点可以由同一个topic收到不同node提供的数据。
+  - 强类型：topic具有明确的message type. P与S必须使用匹配的消息类型（用.msg定义）
+  - 异步通信机制：publisher不需要等待subscriber返回结果就可继续发布消息。
+  - *QoS(Quality of Service)*: 用于配置通信行为的机制。
+- **Services(服务)**：采用请求-响应通信模式。
+  - Service client发起请求(request请求数据)；Service Server处理请求并返回结果（Response响应数据）。
+  - 本质为远程函数调用（将计算部署在另一个节点中）。
+  - 建议一个service name对应一个server,但可对应多个client。
+  - `.srv`定义服务类型（service type），同时包含请求与相应。
+  - 支持同步调用与异步调用。
+- **Parameters(参数)**：属于某个node的具有名称与数据类型的配置值。
+  -
+  - 意义：将程序逻辑与程序配置分离。每个节点维护自己的参数。
+```text
+key:参数名称
+value:参数值
+descriptor:参数描述与约束（e.g.是否只读，取值范围等）
+``` 
+  - 数据类型：`bool,int64,float64,string,byte[],bool[],int64[].float64[]`等等。
+  - parameter:支持外部访问与修改`/parameter_events`用topic发布参数变化事件。节点也需要主动读取才能实现算法内部的变量更新`ros2 param get` 。
+  - 配置文件：yaml。可以用于保存参数配置与加载。
+- **Actions(动作)**：用于耗时较长、需过程反馈的任务。
+  - 
+  - 采用客户端-服务端架构。核心数据有
+``` 
+核心数据：
+  Goal:任务目标
+  Feedback：执行过程反馈
+  Result: 最终执行结果
+通信实体：
+  Action Client:发送目标接收反馈请求取消;
+  Action Server:接收目标执行任务返回结果。
+```
+- 采用`.action`定义接口，分别定义三个核心数据
+- 目标状态管理机制
+
+| 状态 | 含义|
+| --- | ---|
+ACCEPTED	|目标已被接受
+EXECUTING	|正在执行目标
+CANCELING	|正在处理取消请求
+SUCCEEDED	|任务成功完成
+CANCELED	|任务已取消
+ABORTED	|任务被服务端终止
+- 集合了多个Topic和Service,实现了完整的任务管理机制。
+
+总结  ROS 2 三种通信机制对比
+- 
+
+| 特征 | Topic | Service | Action |
+|---|---|---|---|
+| 通信模式 | 发布订阅 | 请求响应 | 目标驱动 |
+| 接口文件 | `.msg` | `.srv` | `.action` |
+| 通信实体 | Publisher / Subscriber | Client / Server | Client / Server |
+| 持续数据传输 | 支持 | 不适合 | 支持任务反馈 |
+| 返回任务结果 | 无内置机制 | 支持 | 支持 |
+| 任务状态管理 | 无 | 无 | 支持 |
+| 任务取消 | 无内置机制 | 无内置机制 | 支持 |
+| 典型应用 | 状态反馈 | 快速计算 | 复杂任务执行 |
+
+可以用三个英文单词帮助记忆：
+
+- **Topic = Stream（数据流）**
+- **Service = Call（功能调用）**
+- **Action = Task（任务执行）**
