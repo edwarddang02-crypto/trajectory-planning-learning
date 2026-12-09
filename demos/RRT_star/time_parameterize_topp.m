@@ -21,15 +21,15 @@ N = numel(h);
 limits = cell(N,1);
 for i=1:N
     rows = [-1 0 0; 0 -1 0];
-    for r=[0 0.5 1]
+    for r=[0 0.5 1] % 对起点、中点与终点
         s = gridS(i)+r*h(i);
         p = fnval(D,s);
         b = fnval(DD,s);
-        velocity = p.^2 * [1-r,r];
-        accel = b*[1-r,r] + p*[-1,1]/(2*h(i));
+        velocity = p.^2 * [1-r,r]; %三个点的速度限制
+        accel = b*[1-r,r] + p*[-1,1]/(2*h(i)); %三个点的加速度限制
         rows = [rows; velocity,vMax.^2; accel,aMax; -accel,aMax];
     end
-    limits{i}=rows;
+    limits{i}=rows; %limits为元胞数组 存储对应第i组约束
 end
 
 %% 2. 反向递推。静止总是满足本例的对称约束，可控区间为 [0,K]。
@@ -46,7 +46,8 @@ for i=N:-1:1
     % 每一对下界 <= 上界，整理为 L*x <= R。
     L = A(hi)*(-B(lo)).' + B(hi)*A(lo).';
     R = C(hi)*(-B(lo)).' + B(hi)*C(lo).';
-    K(i)=min([inf;bounds;R(L>0)./L(L>0)]);
+    K(i)=min([inf;bounds;R(L>0)./L(L>0)]); %同时考虑两类限制：当前机械臂的速度、...
+                             % 加速度约束允许下一步达到多快;后续路径要求下一步最多能够多快。
 end
 
 %% 3. 正向递推。固定当前 x，选择仍能到达终点的最大 y。
@@ -55,13 +56,12 @@ for i=1:N
     rows=limits{i};
     hi=rows(:,2)>0;
     upper=(rows(hi,3)-rows(hi,1)*x(i))./rows(hi,2);
-    x(i+1)=max(0,min([K(i+1);upper]));
+    x(i+1)=max(0,min([K(i+1);upper]));  %比较
     assert(isfinite(x(i+1)) && all(rows(:,1:2)*x(i:i+1).' <= rows(:,3)+1e-8), ...
         '第 %d 段不可行或路径退化。',i);
 end
 
-%% 4. 每段加密检查，包含拼接点左右两侧。必要时统一放慢。
-% 有限采样不能证明连续区间严格满足约束。
+%% 4. 每段加密检查，必要时统一放慢。
 r=(0:40)'/40;
 sample=gridS(1:end-1)+r.*h;
 speed2=x(1:end-1)+r.*diff(x);
