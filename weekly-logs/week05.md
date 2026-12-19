@@ -48,5 +48,35 @@ $$
 **5.应用场景：对比RRT与PRM**：
 RRT适用单次查询规划；PRM适用多次查询规划。
 
-二、MPC入门
+二、STOMP
 -
+0. 直观理解：通过对随机生成的轨迹与代价评估对轨迹进行改进
+1. 数学建模：
+   - 轨迹表示：同CHOMP（包含起终点的关节配置）
+   - 优化目标：平滑、无碰撞、满足约束
+$$
+\begin{aligned}
+\min_Q\quad
+&F_{\mathrm{smooth}}(Q)
++
+F_{\mathrm{obs}}(Q)
++
+F_{\mathrm{constraint}}(Q)\\
+\mathrm{s.t.}\quad
+&q_1=q_{\mathrm{start}}\\
+&q_N=q_{\mathrm{goal}}\\
+&q_{\min}\leq q_i\leq q_{\max}
+\end{aligned}
+$$
+2. 算法流程
+   - 生成随机扰动：K个随机扰动矩阵$\epsilon_k$， 并叠加在原有轨迹上生成候选轨迹$\widetilde Q_k=Q+\epsilon_k$.
+   - 计算代价：对每条候选轨迹的每个时间点进行计算，得到代价矩阵$S$。
+   - 计算权重并加权得轨迹更新量：代价越小权重越大：$P_{k,i}=\frac{\exp(-S_{k,i}/\lambda)}{\displaystyle\sum_{j=1}^{K}\exp(-S_{j,i}/\lambda)}$;
+   - 轨迹更新量：对**随机扰动量**加权，得轨迹更新量$\Delta Q$
+   - 对更新量平滑处理：引入平滑矩阵$M$。$\Delta Q_{\mathrm{smooth}}=M\Delta Q$
+   - 更新轨迹，进行下一轮。
+3. 关键问题：平滑代价矩阵构造与随机扰动生成。
+- 平滑矩阵构造：同CHOMP，有二阶拆分矩阵$A$,$F_{\mathrm{smooth}}=\frac12\|A\boldsymbol q+b\|^2$： 定义平滑代价矩阵$R = A^TA$。
+- 随机扰动生成：希望相邻时间点的扰动有一定相关性：取$\epsilon\sim\mathcal{N}(0,R^-1)$。引入R逆为协方差矩阵，实现：相邻时间点存在正相关性；距离较远相关性减弱；中间位置允许扰动。 *有时引入控制探索幅度的系数$\sigma^2$.
+- 平滑矩阵构造：加权会破坏平滑性，引入$\Delta q_{\mathrm{smooth}}=M\Delta q$。M是由R逆（扰动协方差矩阵）的逐列归一化得到的。将M按列拆分，可将列向量视作平滑的基函数。
+4. 对比CHOMP与STOMP： CHOMP通过显式计算梯度获得下降方向；STOMP通过随机探索与代价加权获得改进方向。共性：利用了与平滑代价相关的逆矩阵。
